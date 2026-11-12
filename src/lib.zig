@@ -6,6 +6,7 @@ const extras = @import("extras");
 const sys = @import("sys").impl;
 
 var allocator: std.mem.Allocator = undefined;
+var bools: std.array_hash_map.String(bool) = .empty;
 var singles: std.array_hash_map.String(string) = .empty;
 var multis: std.array_hash_map.String(List) = .empty;
 
@@ -19,6 +20,10 @@ pub fn deinit() void {
         array_list.deinit();
     }
     multis.deinit(allocator);
+}
+
+pub fn addBool(name: string, default: bool) !void {
+    try bools.putNoClobber(allocator, name, default);
 }
 
 pub fn addSingle(name: string) !void {
@@ -52,6 +57,13 @@ pub fn parse(k: FlagDashKind, args: std.process.Args) !std.process.Args.Iterator
         const name: string = @ptrCast(extras.trimPrefix(data, dash));
         if (data.len == name.len) return error.BadFlag;
 
+        for (bools.keys(), bools.values()) |jtem, *v| {
+            if (std.mem.eql(u8, name, jtem)) {
+                argi += 1;
+                v.* = true;
+                continue :blk;
+            }
+        }
         for (singles.keys()) |jtem| {
             if (std.mem.eql(u8, name, jtem)) {
                 const value = argiter.next().?;
@@ -75,6 +87,25 @@ pub fn parse(k: FlagDashKind, args: std.process.Args) !std.process.Args.Iterator
 }
 
 pub fn parseEnv() !void {
+    for (bools.keys(), bools.values()) |k, *v| {
+        var buf: [64]u8 = @splat(0);
+        for (k, 0..) |c, i| buf[i] = switch (c) {
+            'A'...'Z', '_', '0'...'9' => |a| a,
+            'a'...'z' => |a| a - 'a' + 'A',
+            '-' => '_',
+            else => unreachable,
+        };
+        if (sys.getenv(buf[0..k.len :0])) |value| {
+            if (std.mem.eql(u8, value, "true")) {
+                v.* = true;
+                continue;
+            }
+            if (extras.parseDigits(u1, value, 2) catch continue > 0) {
+                v.* = true;
+                continue;
+            }
+        }
+    }
     for (singles.keys(), singles.values()) |k, *v| {
         var buf: [64]u8 = @splat(0);
         for (k, 0..) |c, i| buf[i] = switch (c) {
@@ -125,9 +156,6 @@ pub fn getMulti(name: string) ?[]const string {
     return if (x.len > 0) x else null;
 }
 
-pub fn getBool(name: string, default: bool) bool {
-    const x = getSingle(name) orelse return default;
-    if (std.mem.eql(u8, x, "true")) return true;
-    const y = extras.parseDigits(u1, x, 2) catch return default;
-    return y > 0;
+pub fn getBool(name: string) bool {
+    return bools.get(name).?;
 }
