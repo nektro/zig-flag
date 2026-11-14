@@ -51,16 +51,21 @@ pub fn parse(k: FlagDashKind, args: std.process.Args) !std.process.Args.Iterator
     var argiter = args.iterate();
     defer argiter.deinit();
     var argi: usize = 0;
+    var remaining = argiter.inner.remaining;
     blk: while (argiter.next()) |item| : (argi += 1) {
         const data = item;
         if (argi == 0) continue;
         const name: string = @ptrCast(extras.trimPrefix(data, dash));
-        if (data.len == name.len) return error.BadFlag;
+        if (data.len == name.len) {
+            argiter.inner.remaining = remaining;
+            break;
+        }
 
         for (bools.keys(), bools.values()) |jtem, *v| {
             if (std.mem.eql(u8, name, jtem)) {
                 argi += 1;
                 v.* = true;
+                remaining = argiter.inner.remaining;
                 continue :blk;
             }
         }
@@ -69,6 +74,7 @@ pub fn parse(k: FlagDashKind, args: std.process.Args) !std.process.Args.Iterator
                 const value = argiter.next().?;
                 argi += 1;
                 try singles.put(allocator, name, value);
+                remaining = argiter.inner.remaining;
                 continue :blk;
             }
         }
@@ -77,6 +83,7 @@ pub fn parse(k: FlagDashKind, args: std.process.Args) !std.process.Args.Iterator
                 const value = argiter.next().?;
                 argi += 1;
                 try multis.getEntry(name).?.value_ptr.append(value);
+                remaining = argiter.inner.remaining;
                 continue :blk;
             }
         }
