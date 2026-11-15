@@ -55,16 +55,25 @@ pub fn parse(k: FlagDashKind, args: std.process.Args) !std.process.Args.Iterator
     blk: while (argiter.next()) |item| : (argi += 1) {
         const data = item;
         if (argi == 0) continue;
-        const name: string = @ptrCast(extras.trimPrefix(data, dash));
+        var name: [:0]u8 = @ptrCast(@constCast(extras.trimPrefix(data, dash)));
         if (data.len == name.len) {
             argiter.inner.remaining = remaining;
             break;
         }
+        const maybe_value = bll: {
+            if (std.mem.indexOfScalar(u8, name, '=')) |i| {
+                const val = name[i..][1..];
+                name[i] = 0;
+                name = name[0..i :0];
+                break :bll val;
+            }
+            break :bll null;
+        };
 
         for (bools.keys(), bools.values()) |jtem, *v| {
             if (std.mem.eql(u8, name, jtem)) {
                 argi += 1;
-                v.* = true;
+                v.* = if (maybe_value) |mv| extras.parse_bool(mv) else true;
                 remaining = argiter.inner.remaining;
                 continue :blk;
             }
