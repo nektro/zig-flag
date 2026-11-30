@@ -15,6 +15,7 @@ pub fn init(alloc: std.mem.Allocator) void {
 }
 
 pub fn deinit() void {
+    bools.deinit(allocator);
     singles.deinit(allocator);
     for (multis.values()) |array_list| {
         array_list.deinit();
